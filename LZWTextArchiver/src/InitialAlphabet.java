@@ -1,11 +1,11 @@
 import java.util.HashMap;
 
 public class InitialAlphabet {
-    private final HashMap<String, String> initialAlphabet;
+    private final HashMap<String, Integer> initialAlphabet;
     private final int currCode;
     private final int currCodesLength;
 
-    public InitialAlphabet(HashMap<String, String> initialAlphabet, int lastCode, int currCodesLength) {
+    public InitialAlphabet(HashMap<String, Integer> initialAlphabet, int lastCode, int currCodesLength) {
         this.initialAlphabet = initialAlphabet;
         this.currCode = lastCode;
         this.currCodesLength = currCodesLength;
@@ -15,7 +15,7 @@ public class InitialAlphabet {
         return currCodesLength;
     }
 
-    public HashMap<String, String> getInitialAlphabet() {
+    public HashMap<String, Integer> getInitialAlphabet() {
         return new HashMap<>(initialAlphabet);
     }
 
