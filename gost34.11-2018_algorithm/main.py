@@ -1,8 +1,3 @@
-# ГОСТ 34.11-2018 (Стрибог) — реализация без внешних библиотек
-# Проверено на контрольном примере A.2 (M1)
-
-# ---------- Таблицы и константы ----------
-
 PI = [
     252,238,221,17,207,110,49,22,251,196,250,218,35,197,4,77,
     233,119,240,219,147,46,153,186,23,54,241,187,20,205,95,193,
@@ -29,7 +24,6 @@ TAU = [
     6,14,22,30,38,46,54,62, 7,15,23,31,39,47,55,63,
 ]
 
-# Матрица A: 64 строки по 64 бита (из раздела 5.4)
 A = [
     0x8e20faa72ba0b470,0x47107ddd9b505a38,0xad08b0e0c3282d1c,0xd8045870ef14980e,
     0x6c022c38f90a4c07,0x3601161cf205268d,0x1b8e0b0e798c13c8,0x83478b07b2468764,
@@ -49,7 +43,6 @@ A = [
     0x07e095624504536c,0x8d70c431ac02a736,0xc83862965601dd1b,0x641c314b2b8ee083,
 ]
 
-# Итерационные константы C1..C12
 C = [
     bytes.fromhex('b1085bda1ecadae9ebcb2f81c0657c1f2f6a76432e45d016714eb88d7585c4fc4b7ce09192676901a2422a08a460d31505767436cc744d23dd806559f2a64507'),
     bytes.fromhex('6fa3b58aa99d2f1a4fe39d460f70b5d7f3feea720a232b9861d55e0f16b501319ab5176b12d699585cb561c2db0aa7ca55dda21bd7cbcd56e679047021b19bb7'),
@@ -65,13 +58,10 @@ C = [
     bytes.fromhex('378ee767f11631bad21380b00449b17acda43c32bcdf1d77f82012d430219f9b5d80ef9d1891cc86e71da4aa88e12852faf417d5d9b21b9948bc924af11bd720'),
 ]
 
-# ---------- Вспомогательные операции ----------
-
 def xor(a: bytes, b: bytes) -> bytes:
     return bytes(x ^ y for x, y in zip(a, b))
 
 def add_mod_512(a: bytes, b: bytes) -> bytes:
-    """Сложение в Z_{2^512} (little-endian)."""
     ia = int.from_bytes(a, 'little')
     ib = int.from_bytes(b, 'little')
     return ((ia + ib) & ((1 << 512) - 1)).to_bytes(64, 'little')
@@ -83,22 +73,19 @@ def P(state: bytes) -> bytes:
     return bytes(state[TAU[i]] for i in range(64))
 
 def L(state: bytes) -> bytes:
-    """Линейное преобразование: умножение на матрицу A над GF(2)."""
     out = bytearray(64)
     for i in range(8):
         block = state[i*8:(i+1)*8]
-        val = int.from_bytes(block, 'little')
+        val = int.from_bytes(block, 'big')
         res = 0
         for j in range(64):
             if (val >> j) & 1:
-                res ^= A[j]
-        out[i*8:(i+1)*8] = res.to_bytes(8, 'little')
+                res ^= A[63-j]
+        out[i*8:(i+1)*8] = res.to_bytes(8, 'big')
     return bytes(out)
 
 def LPS(state: bytes) -> bytes:
     return L(P(S(state)))
-
-# ---------- Функция сжатия ----------
 
 def E(K: bytes, m: bytes) -> bytes:
     state = xor(K, m)
@@ -106,13 +93,11 @@ def E(K: bytes, m: bytes) -> bytes:
         state = LPS(state)
         K = LPS(xor(K, C[i]))
         state = xor(state, K)
-    return xor(state, K)
+    return state
 
 def g(N: bytes, h: bytes, m: bytes) -> bytes:
     K = LPS(xor(h, N))
     return xor(xor(E(K, m), h), m)
-
-# ---------- Хэширование ----------
 
 def streebog(data: bytes, size: int = 512) -> bytes:
     assert size in (256, 512)
@@ -123,30 +108,28 @@ def streebog(data: bytes, size: int = 512) -> bytes:
     N = bytes(64)
     Sigma = bytes(64)
 
-    # Этап 2: обработка полных блоков по 64 байта
     while len(data) >= 64:
         m = data[:64]
         data = data[64:]
         h = g(N, h, m)
-        N = add_mod_512(N, (512).to_bytes(64, 'little'))
+        N = add_mod_512(N, (512).to_bytes(64, 'big'))
         Sigma = add_mod_512(Sigma, m)
 
-    # Этап 3: дополнение
     m = bytearray(64)
-    m[:len(data)] = data
-    m[len(data)] = 1
+    m[0] = 1
+    m[1:len(data)] = data
     h = g(N, h, bytes(m))
-    N = add_mod_512(N, (len(data)*8).to_bytes(64, 'little'))
+    N = add_mod_512(N, (len(data)*8).to_bytes(64, 'big'))
     Sigma = add_mod_512(Sigma, bytes(m))
     h = g(bytes(64), h, N)
     h = g(bytes(64), h, Sigma)
 
+
     if size == 256:
-        return h[32:]  # MSB_256
+        return h[:32]
     return h
 
-# ---------- Проверка на контрольном примере A.2 ----------
-
+# Проверка на примере 1 из A.2
 if __name__ == '__main__':
     M1 = bytes.fromhex(
         '32313039383736353433323130393837363534333231303938373635343332'
@@ -157,7 +140,7 @@ if __name__ == '__main__':
         'fa1fbae42b1285c0352f227524bc9ab16254288dd6863dccd5b9f54a1ad0541b'
     )
     expected_256 = (
-        '00557be5e584fd52a449b16b0251d05d27194ab76cbaa6da890b59d8e11e159d'
+        '00557be5e584fd52a449b16b0251d05d27f94ab76cbaa6da890b59d8ef1e159d'
     )
 
     h512 = streebog(M1, 512).hex()

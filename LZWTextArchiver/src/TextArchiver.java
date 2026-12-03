@@ -37,7 +37,6 @@ public class TextArchiver {
                 return decompressedFile;
             }
 
-            // Словарь декодера: Код (Integer) -> Строка (String)
             HashMap<Integer, String> codesTable = new HashMap<>();
             for (Map.Entry<String, Integer> entry : initialAlphabet.getInitialAlphabet().entrySet()) {
                 codesTable.put(entry.getValue(), entry.getKey());
@@ -48,16 +47,13 @@ public class TextArchiver {
             int availableCodesCount = (int) Math.pow(2, currCodesLength);
             int readedBitsCount = 0;
 
-            // 1. Читаем самый первый код
             int firstCode = readCodeAsInt(inputStream, currCodesLength);
             readedBitsCount += currCodesLength;
 
             String prevStr = codesTable.get(firstCode);
             writer.write(prevStr);
 
-            // 2. Основной цикл декодирования
             while (readedBitsCount < totalBitsCount) {
-                // Увеличиваем разрядность синхронно с кодером
                 if (nextAvailableCode >= availableCodesCount) {
                     currCodesLength++;
                     availableCodesCount = (int) Math.pow(2, currCodesLength);
@@ -70,8 +66,6 @@ public class TextArchiver {
                 if (codesTable.containsKey(currCode)) {
                     entry = codesTable.get(currCode);
                 } else if (currCode == nextAvailableCode) {
-                    // ИСПРАВЛЕНИЕ ОШИБКИ KwKwK:
-                    // Кода еще нет в словаре, так как кодер только что его создал и сразу отправил
                     entry = prevStr + prevStr.charAt(0);
                 } else {
                     throw new IOException("Поврежденный сжатый поток: неизвестный код " + currCode);
@@ -79,7 +73,6 @@ public class TextArchiver {
 
                 writer.write(entry);
 
-                // Добавляем новую фразу в словарь: предыдущая строка + первый символ текущей
                 codesTable.put(nextAvailableCode, prevStr + entry.charAt(0));
                 nextAvailableCode++;
 
@@ -124,15 +117,12 @@ public class TextArchiver {
                 if (codesTable.containsKey(combined)) {
                     currStrBuilder.append(ch);
                 } else {
-                    // Записываем код текущей найденной строки
                     int codeToWrite = codesTable.get(currStrBuilder.toString());
                     writeCode(outputStream, codeToWrite, currCodesLength);
 
-                    // Добавляем новую комбинацию в словарь
                     codesTable.put(combined, nextAvailableCode);
                     nextAvailableCode++;
 
-                    // Проверяем, не пора ли увеличить длину кода для следующих записей
                     if (nextAvailableCode > availableCodesCount) {
                         currCodesLength++;
                         availableCodesCount = (int) Math.pow(2, currCodesLength);
@@ -143,7 +133,6 @@ public class TextArchiver {
                 }
             }
 
-            // Записываем остаток буфера
             if (!currStrBuilder.isEmpty()) {
                 int codeToWrite = codesTable.get(currStrBuilder.toString());
                 writeCode(outputStream, codeToWrite, currCodesLength);
